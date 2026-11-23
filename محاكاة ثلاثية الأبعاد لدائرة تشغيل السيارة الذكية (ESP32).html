@@ -1,0 +1,2032 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>محاكاة 3D - دائرة التحكم الذكي بتشغيل السيارة (ESP32)</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Arabic & Technical Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+
+  <!-- Three.js Import Map (Reliable jsDelivr CDN) -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      --cad-bg: #070b14;
+      --cad-panel: rgba(11, 18, 32, 0.84);
+      --cad-border: rgba(56, 189, 248, 0.24);
+      --cad-accent: #38bdf8;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--cad-bg);
+      color: #e2e8f0;
+      font-family: 'Cairo', sans-serif;
+      user-select: none;
+    }
+
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+      direction: ltr;
+      display: inline-block;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+      background: radial-gradient(circle at 50% 45%, #111c33 0%, #070b14 75%);
+    }
+
+    /* Glassmorphic Engineering HUD */
+    .hud-panel {
+      background: var(--cad-panel);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--cad-border);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    /* Custom Scrollbar */
+    .cad-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .cad-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+    }
+    .cad-scroll::-webkit-scrollbar-thumb {
+      background: rgba(56, 189, 248, 0.35);
+      border-radius: 999px;
+    }
+
+    /* 3D Projected HTML Labels */
+    #labels-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 5;
+      overflow: hidden;
+    }
+
+    .label-3d {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      padding: 3px 9px;
+      border-radius: 8px;
+      background: rgba(8, 14, 28, 0.86);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #e0f2fe;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
+      transition: opacity 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .label-3d::after {
+      content: '';
+      position: absolute;
+      bottom: -5px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 0;
+      height: 0;
+      border-left: 5px solid transparent;
+      border-right: 5px solid transparent;
+      border-top: 5px solid rgba(56, 189, 248, 0.65);
+    }
+
+    .label-3d.active-label {
+      border-color: #22c55e;
+      background: rgba(6, 38, 26, 0.92);
+      color: #bbf7d0;
+    }
+
+    .label-3d.fault-label {
+      border-color: #ef4444;
+      background: rgba(69, 10, 10, 0.92);
+      color: #fecaca;
+    }
+
+    /* Toggle Switch Styling */
+    .switch-track {
+      width: 44px;
+      height: 24px;
+      border-radius: 999px;
+      background: #1e293b;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      position: relative;
+      transition: all 0.25s ease;
+      flex-shrink: 0;
+    }
+    .switch-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #94a3b8;
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .switch-on .switch-track {
+      background: rgba(16, 185, 129, 0.25);
+      border-color: #10b981;
+      box-shadow: 0 0 12px rgba(16, 185, 129, 0.35);
+    }
+    .switch-on .switch-thumb {
+      right: 22px;
+      background: #10b981;
+      box-shadow: 0 0 8px #10b981;
+    }
+
+    .switch-cyan.switch-on .switch-track {
+      background: rgba(14, 165, 233, 0.25);
+      border-color: #38bdf8;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
+    }
+    .switch-cyan.switch-on .switch-thumb {
+      background: #38bdf8;
+      box-shadow: 0 0 8px #38bdf8;
+    }
+
+    .switch-amber.switch-on .switch-track {
+      background: rgba(245, 158, 11, 0.25);
+      border-color: #f59e0b;
+      box-shadow: 0 0 12px rgba(245, 158, 11, 0.35);
+    }
+    .switch-amber.switch-on .switch-thumb {
+      background: #f59e0b;
+      box-shadow: 0 0 8px #f59e0b;
+    }
+
+    .switch-red.switch-on .switch-track {
+      background: rgba(239, 68, 68, 0.28);
+      border-color: #ef4444;
+      box-shadow: 0 0 12px rgba(239, 68, 68, 0.45);
+    }
+    .switch-red.switch-on .switch-thumb {
+      background: #ef4444;
+      box-shadow: 0 0 8px #ef4444;
+    }
+
+    /* Pulse indicator */
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+    .pulse-dot {
+      animation: pulseDot 1.4s infinite ease-in-out;
+    }
+
+    /* Toast Notification */
+    #toast-box {
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 3D WebGL Viewport -->
+  <div id="canvas-container"></div>
+
+  <!-- 3D Floating HTML Labels Layer -->
+  <div id="labels-layer"></div>
+
+  <!-- TOP HUD: Live Voltage & Load Status Bar -->
+  <header class="fixed top-3 left-3 right-3 z-20 pointer-events-none flex flex-col gap-2">
+    <div class="hud-panel pointer-events-auto rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+      <!-- Brand / Title -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-sky-500/15 border border-sky-400/40 flex items-center justify-center text-sky-400 shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-sm sm:text-base font-extrabold text-white leading-tight">دائرة تشغيل السيارة الذكية 3D</h1>
+          <p class="text-[11px] text-sky-300/80 leading-tight hidden sm:block">محاكاة تفاعلية • <span class="font-mono-tech">ESP32 + 12V Relays + Buck 5V + 30A Fuse</span></p>
+        </div>
+      </div>
+
+      <!-- Live Telemetry Readings -->
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <div class="bg-slate-900/80 border border-slate-700/70 rounded-xl px-2.5 py-1.5 flex items-center gap-1.5">
+          <span class="text-slate-400">البطارية:</span>
+          <span id="val-batt" class="font-mono-tech font-bold text-emerald-400">12.6V</span>
+        </div>
+        <div class="bg-slate-900/80 border border-slate-700/70 rounded-xl px-2.5 py-1.5 flex items-center gap-1.5">
+          <span class="text-slate-400">المحول:</span>
+          <span id="val-buck" class="font-mono-tech font-bold text-amber-400">5.0V</span>
+        </div>
+        <div class="bg-slate-900/80 border border-slate-700/70 rounded-xl px-2.5 py-1.5 hidden md:flex items-center gap-1.5">
+          <span class="text-slate-400">منطق ESP32:</span>
+          <span id="val-logic" class="font-mono-tech font-bold text-sky-400">3.3V</span>
+        </div>
+        <div id="badge-fuse" class="bg-emerald-950/70 border border-emerald-500/40 rounded-xl px-2.5 py-1.5 flex items-center gap-1.5 text-emerald-300 font-bold">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span>فيوز 30A سليم</span>
+        </div>
+      </div>
+
+      <!-- Active Loads Status Pills + Mobile Panel Toggle -->
+      <div class="flex items-center gap-1.5">
+        <div id="pill-dash" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-slate-700 bg-slate-900/70 text-slate-400 flex items-center gap-1.5 transition-all">
+          <span class="w-2 h-2 rounded-full bg-slate-600"></span>
+          <span>طبلون</span>
+        </div>
+        <div id="pill-coils" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-slate-700 bg-slate-900/70 text-slate-400 flex items-center gap-1.5 transition-all">
+          <span class="w-2 h-2 rounded-full bg-slate-600"></span>
+          <span>كويلات</span>
+        </div>
+        <div id="pill-starter" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-slate-700 bg-slate-900/70 text-slate-400 flex items-center gap-1.5 transition-all">
+          <span class="w-2 h-2 rounded-full bg-slate-600"></span>
+          <span>سلف</span>
+        </div>
+
+        <!-- Mobile Toggle Button for Control Panel -->
+        <button id="btn-toggle-panel" class="lg:hidden mr-1 p-2 rounded-xl bg-sky-500/20 border border-sky-400/50 text-sky-300 hover:bg-sky-500/30 transition" title="إظهار/إخفاء لوحة التحكم">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- RIGHT CONTROL PANEL: لوحة التحكم والمحاكاة -->
+  <aside id="control-panel" class="fixed top-20 right-3 bottom-3 w-[295px] sm:w-[315px] z-20 transition-transform duration-300 translate-x-[115%] lg:translate-x-0 flex flex-col">
+    <div class="hud-panel rounded-2xl p-3.5 flex flex-col gap-3 h-full overflow-y-auto cad-scroll">
+      <div class="flex items-center justify-between border-b border-slate-700/70 pb-2">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-sky-400 pulse-dot"></span>
+          <h2 class="text-sm font-extrabold text-white">لوحة التحكم والمحاكاة</h2>
+        </div>
+        <button id="btn-close-panel" class="lg:hidden text-slate-400 hover:text-white p-1">✕</button>
+      </div>
+
+      <!-- Master 12V Power -->
+      <button id="ctrl-battery" class="w-full p-2.5 rounded-xl bg-slate-900/70 hover:bg-slate-800/80 border border-slate-700/70 flex items-center justify-between transition switch-on">
+        <div class="text-right">
+          <div class="text-xs font-bold text-white">توصيل البطارية <span class="font-mono-tech text-emerald-400">12V</span></div>
+          <div class="text-[10px] text-slate-400">المصدر الرئيسي للوحة والمرحلات</div>
+        </div>
+        <div class="switch-track"><div class="switch-thumb"></div></div>
+      </button>
+
+      <!-- Smart Start Sequence Button -->
+      <div class="p-2.5 rounded-xl bg-gradient-to-l from-sky-950/70 to-indigo-950/60 border border-sky-500/35 flex flex-col gap-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-sky-200">التشغيل التلقائي عن بُعد</span>
+          <span id="engine-state-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-bold">متوقف</span>
+        </div>
+        <div class="flex gap-2">
+          <button id="btn-smart-start" class="flex-1 py-2 px-3 rounded-xl bg-gradient-to-r from-sky-500 to-cyan-500 hover:from-sky-400 hover:to-cyan-400 text-slate-950 font-extrabold text-xs shadow-lg shadow-sky-500/25 transition active:scale-95 flex items-center justify-center gap-1.5">
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"/></svg>
+            <span>تشغيل ذكي تلقائي</span>
+          </button>
+          <button id="btn-engine-stop" class="py-2 px-2.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 font-bold text-xs transition active:scale-95" title="إيقاف جميع المخرجات">
+            إيقاف
+          </button>
+        </div>
+        <div id="seq-progress-wrap" class="hidden w-full bg-slate-900 rounded-full h-1.5 overflow-hidden">
+          <div id="seq-progress-bar" class="bg-sky-400 h-full w-0 transition-all duration-300"></div>
+        </div>
+      </div>
+
+      <!-- ESP32 GPIO Manual Controls -->
+      <div class="flex flex-col gap-2">
+        <div class="text-[11px] font-bold text-slate-400 flex items-center justify-between">
+          <span>مخارج المتحكم (ESP32 GPIO)</span>
+          <span class="font-mono-tech text-[10px] text-sky-400">3.3V Logic</span>
+        </div>
+
+        <!-- D21 Dashboard -->
+        <button id="ctrl-d21" class="w-full p-2.5 rounded-xl bg-slate-900/70 hover:bg-slate-800/80 border border-slate-700/70 flex items-center justify-between transition switch-cyan">
+          <div class="text-right">
+            <div class="text-xs font-bold text-white"><span class="font-mono-tech text-sky-400">D21</span> - تشغيل الطبلون</div>
+            <div class="text-[10px] text-slate-400">تفعيل مرحل الطبلون (ACC / ON)</div>
+          </div>
+          <div class="switch-track"><div class="switch-thumb"></div></div>
+        </button>
+
+        <!-- D22 Coils -->
+        <button id="ctrl-d22" class="w-full p-2.5 rounded-xl bg-slate-900/70 hover:bg-slate-800/80 border border-slate-700/70 flex items-center justify-between transition switch-amber">
+          <div class="text-right">
+            <div class="text-xs font-bold text-white"><span class="font-mono-tech text-amber-400">D22</span> - الكويلات والبخاخات</div>
+            <div class="text-[10px] text-slate-400">تغذية نظام الإشعال والوقود</div>
+          </div>
+          <div class="switch-track"><div class="switch-thumb"></div></div>
+        </button>
+
+        <!-- D23 Starter -->
+        <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-700/70 flex flex-col gap-2">
+          <div class="flex items-center justify-between">
+            <div class="text-right">
+              <div class="text-xs font-bold text-white"><span class="font-mono-tech text-rose-400">D23</span> - تشغيل السلف</div>
+              <div class="text-[10px] text-slate-400">اضغط مطولاً أو نقرة (فصل تلقائي 2 ثانية)</div>
+            </div>
+            <span id="starter-timer-label" class="font-mono-tech text-[10px] text-rose-400 hidden">2.0s</span>
+          </div>
+          <button id="ctrl-d23" class="w-full py-2 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/45 text-rose-200 font-bold text-xs transition active:scale-95">
+            تدوير السلف (D23)
+          </button>
+        </div>
+      </div>
+
+      <!-- 30A Fuse Fault Simulation -->
+      <button id="ctrl-fuse" class="w-full p-2.5 rounded-xl bg-slate-900/70 hover:bg-slate-800/80 border border-slate-700/70 flex items-center justify-between transition switch-red">
+        <div class="text-right">
+          <div class="text-xs font-bold text-white">اختبار فصل فيوز <span class="font-mono-tech text-rose-400">30A</span></div>
+          <div class="text-[10px] text-slate-400">محاكاة انصهار الفيوز وقطع خط <span class="font-mono-tech">COM</span></div>
+        </div>
+        <div class="switch-track"><div class="switch-thumb"></div></div>
+      </button>
+
+      <!-- Visualization & Camera Controls -->
+      <div class="border-t border-slate-700/70 pt-2.5 flex flex-col gap-2">
+        <div class="text-[11px] font-bold text-slate-400">خيارات العرض والكاميرا</div>
+
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="toggle-flow" class="py-1.5 px-2 rounded-lg bg-sky-500/20 border border-sky-400/50 text-sky-200 text-[11px] font-bold transition">
+            ⚡ تتبع التيار: مفعل
+          </button>
+          <button id="toggle-labels" class="py-1.5 px-2 rounded-lg bg-sky-500/20 border border-sky-400/50 text-sky-200 text-[11px] font-bold transition">
+            🏷️ التسميات: مفعل
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5 mt-0.5">
+          <button data-cam="iso" class="cam-btn py-1.5 px-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-600/60 text-slate-200 text-[11px] font-semibold transition">منظور ثلاثي الأبعاد</button>
+          <button data-cam="top" class="cam-btn py-1.5 px-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-600/60 text-slate-200 text-[11px] font-semibold transition">عرض علوي</button>
+          <button data-cam="esp" class="cam-btn py-1.5 px-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-600/60 text-slate-200 text-[11px] font-semibold transition">تقريب على المتحكم</button>
+          <button data-cam="reset" class="cam-btn py-1.5 px-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-600/60 text-slate-200 text-[11px] font-semibold transition">إعادة تعيين الكاميرا</button>
+        </div>
+      </div>
+
+      <!-- Subtle Wire Color Legend -->
+      <div class="border-t border-slate-700/70 pt-2 text-[10px] text-slate-400 grid grid-cols-2 gap-y-1 gap-x-2">
+        <div class="flex items-center gap-1.5"><span class="w-2.5 h-1.5 rounded bg-red-500"></span>موجب 12V رئيسي</div>
+        <div class="flex items-center gap-1.5"><span class="w-2.5 h-1.5 rounded bg-slate-500 border border-slate-400"></span>أرضي سالب (GND)</div>
+        <div class="flex items-center gap-1.5"><span class="w-2.5 h-1.5 rounded bg-amber-400"></span>تغذية منظمة 5V</div>
+        <div class="flex items-center gap-1.5"><span class="w-2.5 h-1.5 rounded bg-cyan-400"></span>إشارات ESP32</div>
+        <div class="flex items-center gap-1.5"><span class="w-2.5 h-1.5 rounded bg-purple-400"></span>تفعيل المرحلات (86)</div>
+        <div class="flex items-center gap-1.5"><span class="w-2.5 h-1.5 rounded bg-emerald-400"></span>مخرجات الأحمال (87)</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- LEFT INSPECTOR PANEL: تفاصيل المكون (Appears when clicking any 3D component) -->
+  <section id="inspector-panel" class="fixed top-20 left-3 w-[275px] sm:w-[300px] z-20 hidden">
+    <div class="hud-panel rounded-2xl p-3.5 flex flex-col gap-2.5 border-sky-400/45">
+      <div class="flex items-start justify-between gap-2 border-b border-slate-700/70 pb-2">
+        <div>
+          <span class="text-[10px] font-bold text-sky-400 uppercase tracking-wider">تفاصيل المكون</span>
+          <h3 id="insp-title" class="text-sm font-extrabold text-white leading-snug">اسم المكون</h3>
+          <div id="insp-subtitle" class="font-mono-tech text-[11px] text-slate-400">Component ID</div>
+        </div>
+        <button id="btn-close-inspector" class="text-slate-400 hover:text-white bg-slate-800/80 hover:bg-slate-700 rounded-lg w-7 h-7 flex items-center justify-center text-xs transition">✕</button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <div class="bg-slate-900/80 rounded-xl p-2 border border-slate-700/70">
+          <div class="text-[10px] text-slate-400">الجهد الحالي</div>
+          <div id="insp-voltage" class="font-mono-tech text-sm font-bold text-emerald-400">12.6V</div>
+        </div>
+        <div class="bg-slate-900/80 rounded-xl p-2 border border-slate-700/70">
+          <div class="text-[10px] text-slate-400">الحالة</div>
+          <div id="insp-status" class="text-xs font-bold text-sky-300 mt-0.5">نشط</div>
+        </div>
+      </div>
+
+      <p id="insp-desc" class="text-xs text-slate-300 leading-relaxed"></p>
+
+      <div class="bg-slate-900/75 rounded-xl p-2.5 border border-slate-700/70">
+        <div class="text-[10px] font-bold text-slate-400 mb-1.5">توزيع الأطراف (Pinout)</div>
+        <ul id="insp-pins" class="text-[11px] space-y-1 text-slate-200"></ul>
+      </div>
+
+      <button id="insp-action-btn" class="hidden w-full py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-sky-200 font-bold text-xs transition">
+        إجراء سريع
+      </button>
+    </div>
+  </section>
+
+  <!-- BOTTOM-LEFT LEGEND: دليل أطراف المرحل (Matching Schematic) -->
+  <div class="fixed bottom-3 left-3 z-10 hidden sm:block pointer-events-auto">
+    <div class="hud-panel rounded-2xl p-3 border-emerald-400/30 max-w-[250px]">
+      <div class="flex items-center justify-between mb-1.5 pb-1 border-b border-slate-700/70">
+        <span class="text-xs font-extrabold text-emerald-300">دليل أطراف المرحل (Relay)</span>
+        <span class="font-mono-tech text-[10px] text-slate-400">12V 40A</span>
+      </div>
+      <div class="space-y-1 text-[11px] font-semibold">
+        <div class="flex items-center justify-between gap-3">
+          <span class="font-mono-tech font-bold text-emerald-400">87</span>
+          <span class="text-slate-300">← المراد تشغيله (المخرجات)</span>
+        </div>
+        <div class="flex items-center justify-between gap-3">
+          <span class="font-mono-tech font-bold text-purple-400">86</span>
+          <span class="text-slate-300">← شريحة التحكم (التفعيل)</span>
+        </div>
+        <div class="flex items-center justify-between gap-3">
+          <span class="font-mono-tech font-bold text-slate-400">85</span>
+          <span class="text-slate-300">← سالب (أرضي GND)</span>
+        </div>
+        <div class="flex items-center justify-between gap-3">
+          <span class="font-mono-tech font-bold text-red-400">30</span>
+          <span class="text-slate-300">← موجب (12V مستمر)</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM CENTER HINT / TOAST -->
+  <div id="toast-box" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 pointer-events-none opacity-0 translate-y-2">
+    <div id="toast-content" class="hud-panel px-4 py-2 rounded-full text-xs font-bold text-sky-200 border-sky-400/50 shadow-xl whitespace-nowrap">
+      تنبيه النظام
+    </div>
+  </div>
+
+  <div class="fixed bottom-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none hidden md:block">
+    <div class="px-3 py-1 rounded-full bg-slate-900/65 border border-slate-700/60 text-[11px] text-slate-400">
+      انقر على أي مكون لعرض تفاصيله • اسحب للتدوير • عجلة الفأرة للتقريب
+    </div>
+  </div>
+
+  <!-- MAIN 3D SIMULATION SCRIPT -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================================
+    // 1. APPLICATION & ELECTRICAL SIMULATION STATE
+    // =========================================================================
+    const simState = {
+      batteryOn: true,
+      fuseBlown: false,
+      d21: false, // Dashboard (طبلون)
+      d22: false, // Ignition Coils / Injectors (كويلات وبخاخات)
+      d23: false, // Starter Motor (سلف)
+      showCurrentFlow: true,
+      showLabels: true,
+      selectedCompId: null,
+      sequenceRunning: false,
+      starterTimeout: null,
+      sequenceTimers: []
+    };
+
+    // Derived electrical logic helpers
+    function isBuckPowered() { return simState.batteryOn; }
+    function isEspPowered() { return isBuckPowered(); }
+    function isComBusPowered() { return simState.batteryOn && !simState.fuseBlown; }
+    function isRelay1CoilOn() { return isEspPowered() && simState.d21 && isComBusPowered(); }
+    function isRelay2CoilOn() { return isEspPowered() && simState.d22 && isComBusPowered(); }
+    function isRelay3CoilOn() { return isEspPowered() && simState.d23 && isComBusPowered(); }
+
+    // =========================================================================
+    // 2. THREE.JS SCENE, RENDERER, CAMERA & LIGHTING
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x070b14, 0.015);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 150);
+    camera.position.set(0.5, 16.5, 17.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.065;
+    controls.maxPolarAngle = Math.PI / 2 - 0.04;
+    controls.minDistance = 6.5;
+    controls.maxDistance = 38;
+    controls.target.set(0, 0.4, 0.2);
+
+    // Camera animation target
+    const camAnim = {
+      active: false,
+      pos: new THREE.Vector3(),
+      target: new THREE.Vector3()
+    };
+
+    // Lighting Setup (Industrial CAD Studio)
+    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x0f172a, 0.75);
+    scene.add(hemiLight);
+
+    const mainDirLight = new THREE.DirectionalLight(0xffffff, 1.55);
+    mainDirLight.position.set(10, 22, 12);
+    mainDirLight.castShadow = true;
+    mainDirLight.shadow.mapSize.width = 2048;
+    mainDirLight.shadow.mapSize.height = 2048;
+    mainDirLight.shadow.camera.near = 2;
+    mainDirLight.shadow.camera.far = 55;
+    const d = 16;
+    mainDirLight.shadow.camera.left = -d;
+    mainDirLight.shadow.camera.right = d;
+    mainDirLight.shadow.camera.top = d;
+    mainDirLight.shadow.camera.bottom = -d;
+    mainDirLight.shadow.bias = -0.0005;
+    scene.add(mainDirLight);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.55);
+    rimLight.position.set(-14, 10, -12);
+    scene.add(rimLight);
+
+    const warmFill = new THREE.PointLight(0xf59e0b, 0.35, 30);
+    warmFill.position.set(10, 5, 8);
+    scene.add(warmFill);
+
+    // Subtle CAD Grid Backdrop
+    const gridHelper = new THREE.GridHelper(64, 64, 0x1e3a5f, 0x0f1c30);
+    gridHelper.position.y = -0.55;
+    scene.add(gridHelper);
+
+    const floorGeo = new THREE.PlaneGeometry(90, 90);
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x060a12, roughness: 0.9, metalness: 0.1 });
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.57;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    // =========================================================================
+    // 3. PROCEDURAL CANVAS TEXTURE HELPERS (NO EXTERNAL IMAGE DEPENDENCIES)
+    // =========================================================================
+    function createCanvasTexture(width, height, drawFn) {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      drawFn(ctx, width, height);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createRelayTopTexture(arabicTitle) {
+      return createCanvasTexture(512, 512, (ctx, w, h) => {
+        ctx.fillStyle = '#14171f';
+        ctx.fillRect(0, 0, w, h);
+
+        // Subtle brushed border
+        ctx.strokeStyle = '#2d3748';
+        ctx.lineWidth = 10;
+        ctx.strokeRect(18, 18, w - 36, h - 36);
+
+        // Arabic Title
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 78px Cairo, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(arabicTitle, w / 2, 125);
+
+        // Technical specs
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = 'bold 34px "JetBrains Mono", monospace';
+        ctx.fillText('12V DC • 40A', w / 2, 205);
+
+        // Pin 87 label
+        ctx.fillStyle = '#34d399';
+        ctx.font = 'bold 44px "JetBrains Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText('87', 48, 285);
+
+        // Bottom Pin labels
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = 'bold 34px Cairo, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('موجب', 110, 365);
+        ctx.fillText('سالب', 400, 365);
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 46px "JetBrains Mono", monospace';
+        ctx.fillText('30', 110, 435);
+        ctx.fillStyle = '#c084fc';
+        ctx.fillText('86', 256, 435);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillText('85', 400, 435);
+      });
+    }
+
+    function createEspShieldTexture() {
+      return createCanvasTexture(512, 512, (ctx, w, h) => {
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 8;
+        ctx.strokeRect(14, 14, w - 28, h - 28);
+
+        ctx.fillStyle = '#1e293b';
+        ctx.font = 'bold 44px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('ESP-WROOM-32', w / 2, 170);
+        ctx.font = 'bold 30px "JetBrains Mono", monospace';
+        ctx.fillText('Wi-Fi + BLE MCU', w / 2, 240);
+        ctx.fillStyle = '#475569';
+        ctx.font = 'bold 26px "JetBrains Mono", monospace';
+        ctx.fillText('3.3V LOGIC', w / 2, 330);
+      });
+    }
+
+    function createBaseplateSilkscreenTexture() {
+      return createCanvasTexture(2048, 1024, (ctx, w, h) => {
+        // Matte dark acrylic base
+        ctx.fillStyle = '#0c1018';
+        ctx.fillRect(0, 0, w, h);
+
+        // Subtle engineering grid lines on board
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.05)';
+        ctx.lineWidth = 2;
+        for (let x = 0; x < w; x += 64) {
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+        }
+        for (let y = 0; y < h; y += 64) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+        }
+
+        // Outer silkscreen border
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+        ctx.lineWidth = 5;
+        ctx.strokeRect(26, 26, w - 52, h - 52);
+
+        // Right edge silkscreen labels (matching user's schematic)
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+
+        // GND (-)
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = 'bold 54px "JetBrains Mono", monospace';
+        ctx.fillText('GND (-)', w - 135, 160);
+
+        // +12V
+        ctx.fillStyle = '#ef4444';
+        ctx.font = 'bold 62px "JetBrains Mono", monospace';
+        ctx.fillText('+12V', w - 135, 415);
+
+        // Output Labels in Arabic
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = 'bold 44px Cairo, sans-serif';
+        ctx.fillText('طبلون', w - 145, 575);
+        ctx.fillText('كويلات / بخاخات', w - 145, 700);
+        ctx.fillText('سلف', w - 145, 825);
+
+        // Bottom-left schematic watermark
+        ctx.textAlign = 'left';
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
+        ctx.font = 'bold 28px "JetBrains Mono", monospace';
+        ctx.fillText('AUTOMOTIVE IOT RELAY BOARD • REV 2.0', 70, h - 58);
+      });
+    }
+
+    function createFuseTopTexture() {
+      return createCanvasTexture(256, 128, (ctx, w, h) => {
+        ctx.fillStyle = '#f43f5e';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 72px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('30A', w / 2, h / 2 + 4);
+      });
+    }
+
+    // =========================================================================
+    // 4. INTERACTIVE COMPONENT REGISTRY & MATERIALS
+    // =========================================================================
+    const interactiveMeshes = [];
+    const componentRegistry = {};
+    const labelTargets = [];
+
+    function registerComponent(id, group, meta) {
+      group.userData.compId = id;
+      group.traverse((child) => {
+        if (child.isMesh) {
+          child.userData.compId = id;
+          interactiveMeshes.push(child);
+        }
+      });
+      componentRegistry[id] = { id, group, ...meta };
+    }
+
+    // Shared Metallic Materials
+    const matBrass = new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.85, roughness: 0.25 });
+    const matSilver = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.88, roughness: 0.22 });
+    const matCopper = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.82, roughness: 0.28 });
+    const matDarkPlastic = new THREE.MeshStandardMaterial({ color: 0x161a24, roughness: 0.45, metalness: 0.15 });
+    const matGreenTerm = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.5, metalness: 0.1 });
+    const matBlueTerm = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.5, metalness: 0.1 });
+
+    // =========================================================================
+    // 5. BUILD BASEPLATE & MOUNTING STANDOFFS
+    // =========================================================================
+    const boardGroup = new THREE.Group();
+    scene.add(boardGroup);
+
+    const baseGeo = new THREE.BoxGeometry(24, 0.36, 12.6);
+    const baseSideMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.35, metalness: 0.4 });
+    const baseTopMat = new THREE.MeshStandardMaterial({
+      map: createBaseplateSilkscreenTexture(),
+      roughness: 0.32,
+      metalness: 0.25
+    });
+    const basePlate = new THREE.Mesh(baseGeo, [
+      baseSideMat, baseSideMat, baseTopMat, baseSideMat, baseSideMat, baseSideMat
+    ]);
+    basePlate.position.y = -0.18;
+    basePlate.receiveShadow = true;
+    basePlate.castShadow = true;
+    boardGroup.add(basePlate);
+
+    // 4 Corner Standoffs + Bolts
+    const standoffPos = [
+      [-11.2, -5.6], [11.2, -5.6], [-11.2, 5.6], [11.2, 5.6]
+    ];
+    standoffPos.forEach(([x, z]) => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.42, 6), matSilver);
+      post.position.set(x, -0.36, z);
+      boardGroup.add(post);
+
+      const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.12, 16), matSilver);
+      bolt.position.set(x, 0.06, z);
+      bolt.castShadow = true;
+      boardGroup.add(bolt);
+    });
+
+    // Corrugated Wire Loom Conduit (Bottom visual harness)
+    const loomGroup = new THREE.Group();
+    for (let i = 0; i < 42; i++) {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.32, 0.075, 8, 16),
+        new THREE.MeshStandardMaterial({ color: 0x111318, roughness: 0.65, metalness: 0.1 })
+      );
+      ring.rotation.y = Math.PI / 2;
+      ring.position.set(-9.5 + i * 0.28, 0.34, 2.55);
+      ring.castShadow = true;
+      loomGroup.add(ring);
+    }
+    boardGroup.add(loomGroup);
+
+    // =========================================================================
+    // 6. COMPONENT 1: THREE 12V AUTOMOTIVE RELAYS (LEFT SIDE)
+    // =========================================================================
+    const autoRelays = {};
+
+    function createAutomotiveRelay(id, arabicName, engName, xPos, zPos) {
+      const g = new THREE.Group();
+      g.position.set(xPos, 0, zPos);
+
+      // Mounting Tab at back/top
+      const tab = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.16, 0.85), matDarkPlastic);
+      tab.position.set(0, 1.55, -1.25);
+      tab.castShadow = true;
+      g.add(tab);
+
+      const tabHole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.2, 16), matSilver);
+      tabHole.position.set(0, 1.56, -1.35);
+      g.add(tabHole);
+
+      // Main Relay Cube Body
+      const bodyGeo = new THREE.BoxGeometry(2.1, 1.75, 2.1);
+      const topTex = createRelayTopTexture(arabicName);
+      const bodyMatTop = new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.4, metalness: 0.15 });
+      const body = new THREE.Mesh(bodyGeo, [
+        matDarkPlastic, matDarkPlastic, bodyMatTop, matDarkPlastic, matDarkPlastic, matDarkPlastic
+      ]);
+      body.position.y = 0.88;
+      body.castShadow = true;
+      body.receiveShadow = true;
+      g.add(body);
+
+      // Glowing Status LED on front-top edge
+      const ledMat = new THREE.MeshStandardMaterial({
+        color: 0x064e3b,
+        emissive: 0x10b981,
+        emissiveIntensity: 0.0,
+        roughness: 0.2
+      });
+      const led = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 16), ledMat);
+      led.position.set(0.75, 1.78, -0.75);
+      g.add(led);
+
+      // Bottom Metallic Spade Terminals (30, 86, 85 on front edge, 87 on left-front)
+      const terminalDefs = [
+        { pin: '30', x: -0.62, z: 1.25, sleeveColor: 0xdc2626 },
+        { pin: '86', x: 0.0,   z: 1.25, sleeveColor: 0x9333ea },
+        { pin: '85', x: 0.62,  z: 1.25, sleeveColor: 0x334155 },
+        { pin: '87', x: -1.18, z: 0.35, sleeveColor: 0x10b981, side: true }
+      ];
+
+      terminalDefs.forEach((t) => {
+        const blade = new THREE.Mesh(
+          new THREE.BoxGeometry(t.side ? 0.45 : 0.24, 0.08, t.side ? 0.24 : 0.45),
+          matSilver
+        );
+        blade.position.set(t.x, 0.35, t.z);
+        g.add(blade);
+
+        // Colored Crimp Connector Sleeve
+        const sleeve = new THREE.Mesh(
+          new THREE.BoxGeometry(t.side ? 0.35 : 0.28, 0.18, t.side ? 0.28 : 0.38),
+          new THREE.MeshStandardMaterial({ color: t.sleeveColor, roughness: 0.4 })
+        );
+        sleeve.position.set(t.side ? t.x - 0.18 : t.x, 0.35, t.side ? t.z : t.z + 0.18);
+        g.add(sleeve);
+      });
+
+      boardGroup.add(g);
+
+      autoRelays[id] = { group: g, ledMat, xPos, zPos };
+
+      labelTargets.push({
+        id,
+        text: `مرحل ${arabicName}`,
+        pos: new THREE.Vector3(xPos, 2.3, zPos),
+        getStatus: () => {
+          if (id === 'relay_dash') return isRelay1CoilOn() ? 'active' : 'normal';
+          if (id === 'relay_coils') return isRelay2CoilOn() ? 'active' : 'normal';
+          return isRelay3CoilOn() ? 'active' : 'normal';
+        }
+      });
+
+      registerComponent(id, g, {
+        title: `مرحل سيارة 12V - ${arabicName}`,
+        subtitle: `12V 40A Automotive Relay (${engName})`,
+        description: `مرحل قدرة عالي التحمل مخصص لتشغيل دائرة (${arabicName}) بتيار يصل إلى 40 أمبير، يتم تفعيله عبر إشارة قادمة من وحدة المرحلات 5V.`,
+        pins: [
+          '30: مدخل موجب 12V مستمر من البطارية',
+          '85: طرف سالب أرضي (GND)',
+          '86: طرف تفعيل الملف (من مخرج NO في وحدة 5V)',
+          `87: مخرج القدرة إلى (${arabicName})`
+        ],
+        getVoltage: () => {
+          const on = id === 'relay_dash' ? isRelay1CoilOn() : id === 'relay_coils' ? isRelay2CoilOn() : isRelay3CoilOn();
+          if (!simState.batteryOn) return '0.0V';
+          return on ? '12.6V (مغلق)' : '12.6V (استعداد)';
+        },
+        getStatusText: () => {
+          const on = id === 'relay_dash' ? isRelay1CoilOn() : id === 'relay_coils' ? isRelay2CoilOn() : isRelay3CoilOn();
+          if (!simState.batteryOn) return 'مفصول (لا توجد تغذية)';
+          if (simState.fuseBlown) return 'متوقف (فيوز 30A منصهر)';
+          return on ? 'مُفعّل (موصل للحمل)' : 'في وضع الاستعداد';
+        },
+        actionLabel: id === 'relay_starter' ? 'تدوير السلف (D23)' : `تبديل حالة ${arabicName}`,
+        onAction: () => {
+          if (id === 'relay_dash') toggleD21();
+          else if (id === 'relay_coils') toggleD22();
+          else triggerStarterMomentary();
+        }
+      });
+    }
+
+    createAutomotiveRelay('relay_dash', 'طبلون', 'Dashboard / ACC', -9.1, -1.5);
+    createAutomotiveRelay('relay_coils', 'كويلات', 'Ignition Coils / Injectors', -6.0, -1.5);
+    createAutomotiveRelay('relay_starter', 'سلف', 'Starter Motor', -2.9, -1.5);
+
+    // =========================================================================
+    // 7. COMPONENT 2: ESP32 MICROCONTROLLER BOARD (TOP CENTER)
+    // =========================================================================
+    const espGroup = new THREE.Group();
+    espGroup.position.set(1.6, 0, -3.7);
+
+    // Dark PCB
+    const espPcb = new THREE.Mesh(
+      new THREE.BoxGeometry(4.1, 0.14, 2.2),
+      new THREE.MeshStandardMaterial({ color: 0x101827, roughness: 0.4, metalness: 0.2 })
+    );
+    espPcb.position.y = 0.25;
+    espPcb.castShadow = true;
+    espPcb.receiveShadow = true;
+    espGroup.add(espPcb);
+
+    // Metallic ESP-WROOM-32 RF Shield
+    const shieldMatTop = new THREE.MeshStandardMaterial({
+      map: createEspShieldTexture(),
+      metalness: 0.72,
+      roughness: 0.28
+    });
+    const shield = new THREE.Mesh(
+      new THREE.BoxGeometry(1.75, 0.28, 1.45),
+      [matSilver, matSilver, shieldMatTop, matSilver, matSilver, matSilver]
+    );
+    shield.position.set(-0.65, 0.46, 0);
+    shield.castShadow = true;
+    espGroup.add(shield);
+
+    // Gold PCB Wi-Fi Antenna Trace Area
+    const antennaBase = new THREE.Mesh(
+      new THREE.BoxGeometry(0.55, 0.03, 1.35),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 })
+    );
+    antennaBase.position.set(-1.75, 0.33, 0);
+    espGroup.add(antennaBase);
+
+    for (let i = 0; i < 4; i++) {
+      const trace = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 0.08), matBrass);
+      trace.position.set(-1.75, 0.35, -0.45 + i * 0.3);
+      espGroup.add(trace);
+    }
+
+    // Micro-USB Port (Right edge)
+    const usbPort = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.24, 0.65), matSilver);
+    usbPort.position.set(1.92, 0.42, 0);
+    usbPort.castShadow = true;
+    espGroup.add(usbPort);
+
+    // EN & BOOT Tactile Buttons
+    [-0.55, 0.55].forEach((zOff) => {
+      const btnBase = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.22), matSilver);
+      btnBase.position.set(1.35, 0.38, zOff);
+      espGroup.add(btnBase);
+      const btnCap = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.08, 12), matDarkPlastic);
+      btnCap.position.set(1.35, 0.47, zOff);
+      espGroup.add(btnCap);
+    });
+
+    // Pin Header Rows (Top & Bottom)
+    for (let i = 0; i < 14; i++) {
+      const px = -1.55 + i * 0.24;
+      [-0.95, 0.95].forEach((pz) => {
+        const pinHousing = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, 0.14), matDarkPlastic);
+        pinHousing.position.set(px, 0.38, pz);
+        espGroup.add(pinHousing);
+        const pinMetal = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.32, 0.05), matBrass);
+        pinMetal.position.set(px, 0.44, pz);
+        espGroup.add(pinMetal);
+      });
+    }
+
+    // ESP32 Power LED (Red) & Activity LED (Blue)
+    const espPowerLedMat = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, emissive: 0xef4444, emissiveIntensity: 0 });
+    const espPowerLed = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.1), espPowerLedMat);
+    espPowerLed.position.set(0.85, 0.36, -0.45);
+    espGroup.add(espPowerLed);
+
+    const espBlueLedMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, emissive: 0x38bdf8, emissiveIntensity: 0 });
+    const espBlueLed = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.1), espBlueLedMat);
+    espBlueLed.position.set(0.85, 0.36, 0.45);
+    espGroup.add(espBlueLed);
+
+    boardGroup.add(espGroup);
+
+    labelTargets.push({
+      id: 'esp32',
+      text: 'متحكم ESP32',
+      pos: new THREE.Vector3(1.6, 1.25, -3.7),
+      getStatus: () => isEspPowered() ? 'active' : 'normal'
+    });
+
+    registerComponent('esp32', espGroup, {
+      title: 'المتحكم الذكي ESP32',
+      subtitle: 'ESP-WROOM-32 Wi-Fi / Bluetooth MCU',
+      description: 'العقل المدبر للنظام، يستقبل أوامر التشغيل عن بُعد ويقوم بتفعيل مخارج التحكم (D21, D22, D23) بجهد منطقي 3.3V لتشغيل وحدة المرحلات بالتسلسل الصحيح.',
+      pins: [
+        'Vin: مدخل تغذية 5V من محول الجهد',
+        'GND: أرضي مشترك للنظام',
+        'D21: إشارة تشغيل الطبلون (IN1)',
+        'D22: إشارة الكويلات والبخاخات (IN2)',
+        'D23: إشارة تدوير السلف (IN3)'
+      ],
+      getVoltage: () => isEspPowered() ? '5.0V (3.3V Logic)' : '0.0V',
+      getStatusText: () => isEspPowered() ? 'يعمل (متصل وجاهز)' : 'مطفأ'
+    });
+
+    // =========================================================================
+    // 8. COMPONENT 3: 4-CHANNEL 5V RELAY MODULE (CENTER, BELOW ESP32)
+    // =========================================================================
+    const mod5vGroup = new THREE.Group();
+    mod5vGroup.position.set(1.6, 0, -0.1);
+
+    // Blue PCB
+    const modPcb = new THREE.Mesh(
+      new THREE.BoxGeometry(4.5, 0.14, 3.6),
+      new THREE.MeshStandardMaterial({ color: 0x1e40af, roughness: 0.35, metalness: 0.2 })
+    );
+    modPcb.position.y = 0.24;
+    modPcb.castShadow = true;
+    modPcb.receiveShadow = true;
+    mod5vGroup.add(modPcb);
+
+    // 4 Blue Mini Relay Cubes + Optocouplers + Green Screw Terminals + SMD LEDs
+    const mod5vLeds = [];
+    const relayBlueMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35, metalness: 0.1 });
+
+    for (let i = 0; i < 4; i++) {
+      const zOff = -1.2 + i * 0.8;
+
+      // Mini 5V Relay Cube
+      const miniRelay = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.72, 0.62), relayBlueMat);
+      miniRelay.position.set(-0.35, 0.67, zOff);
+      miniRelay.castShadow = true;
+      mod5vGroup.add(miniRelay);
+
+      // Green Screw Terminal Block on Left (COM / NO)
+      const screwBlock = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.52, 0.68), matGreenTerm);
+      screwBlock.position.set(-1.72, 0.56, zOff);
+      screwBlock.castShadow = true;
+      mod5vGroup.add(screwBlock);
+
+      // 2 Screws per terminal
+      [-0.16, 0.16].forEach((sz) => {
+        const screw = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.08, 12), matSilver);
+        screw.position.set(-1.72, 0.84, zOff + sz);
+        mod5vGroup.add(screw);
+      });
+
+      // Optocoupler IC
+      const opto = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.26), matDarkPlastic);
+      opto.position.set(0.85, 0.4, zOff);
+      mod5vGroup.add(opto);
+
+      // Channel Status SMD LED
+      const chLedMat = new THREE.MeshStandardMaterial({
+        color: 0x14532d,
+        emissive: 0x22c55e,
+        emissiveIntensity: 0
+      });
+      const chLed = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.1), chLedMat);
+      chLed.position.set(1.35, 0.36, zOff);
+      mod5vGroup.add(chLed);
+      mod5vLeds.push(chLedMat);
+    }
+
+    // Input Header Pins on Right Edge (VCC, IN1, IN2, IN3, IN4, GND)
+    for (let i = 0; i < 6; i++) {
+      const pin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.34, 0.12), matBrass);
+      pin.position.set(1.92, 0.44, -1.25 + i * 0.5);
+      mod5vGroup.add(pin);
+    }
+
+    // Power LED on 5V Relay Module
+    const modPowerLedMat = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, emissive: 0xef4444, emissiveIntensity: 0 });
+    const modPowerLed = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.12), modPowerLedMat);
+    modPowerLed.position.set(1.55, 0.36, -1.55);
+    mod5vGroup.add(modPowerLed);
+
+    boardGroup.add(mod5vGroup);
+
+    labelTargets.push({
+      id: 'relay_mod_5v',
+      text: 'وحدة مرحلات 5V',
+      pos: new THREE.Vector3(1.6, 1.55, -0.1),
+      getStatus: () => (isEspPowered() && (simState.d21 || simState.d22 || simState.d23)) ? 'active' : 'normal'
+    });
+
+    registerComponent('relay_mod_5v', mod5vGroup, {
+      title: 'وحدة المرحلات الوسيطة 5V (4 قنوات)',
+      subtitle: '4-Channel 5V Opto-Isolated Relay Module',
+      description: 'تعمل كعازل كهربائي ووسيط بين إشارات الـ ESP32 الضعيفة (3.3V) وبين ملفات مرحلات السيارة (12V). تستمد جهد التفعيل لخط COM عبر فيوز الحماية 30A.',
+      pins: [
+        'VCC / GND: تغذية 5V من محول الجهد',
+        'IN1 / IN2 / IN3: إشارات التحكم من D21, D22, D23',
+        'COM: مدخل موجب 12V محمي بفيوز 30A',
+        'NO: مخرج تفعيل الطرف 86 في مرحلات السيارة'
+      ],
+      getVoltage: () => isEspPowered() ? '5.0V (ملفات) / ' + (isComBusPowered() ? '12.6V (COM)' : '0.0V (COM)') : '0.0V',
+      getStatusText: () => {
+        if (!isEspPowered()) return 'مطفأة';
+        const activeCount = [simState.d21, simState.d22, simState.d23].filter(Boolean).length;
+        return activeCount > 0 ? `نشطة (${activeCount} قنوات مفعلة)` : 'في وضع الاستعداد';
+      }
+    });
+
+    // =========================================================================
+    // 9. COMPONENT 4: DC-DC BUCK CONVERTER 12V -> 5V (TOP RIGHT)
+    // =========================================================================
+    const buckGroup = new THREE.Group();
+    buckGroup.position.set(6.9, 0, -3.3);
+
+    // Green PCB
+    const buckPcb = new THREE.Mesh(
+      new THREE.BoxGeometry(3.6, 0.14, 2.2),
+      new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.35, metalness: 0.2 })
+    );
+    buckPcb.position.y = 0.24;
+    buckPcb.castShadow = true;
+    buckPcb.receiveShadow = true;
+    buckGroup.add(buckPcb);
+
+    // Two Electrolytic Capacitors
+    [-0.95, 0.85].forEach((cx) => {
+      const capBody = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.32, 0.32, 0.72, 20),
+        new THREE.MeshStandardMaterial({ color: 0x065f46, roughness: 0.3, metalness: 0.3 })
+      );
+      capBody.position.set(cx, 0.66, -0.35);
+      capBody.castShadow = true;
+      buckGroup.add(capBody);
+
+      const capTop = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.04, 20), matSilver);
+      capTop.position.set(cx, 1.03, -0.35);
+      buckGroup.add(capTop);
+    });
+
+    // Power Inductor (Square Shielded)
+    const inductor = new THREE.Mesh(
+      new THREE.BoxGeometry(0.85, 0.58, 0.85),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55, metalness: 0.35 })
+    );
+    inductor.position.set(-0.05, 0.6, 0.32);
+    inductor.castShadow = true;
+    buckGroup.add(inductor);
+
+    // Buck Regulator IC (LM2596)
+    const buckIc = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.28, 0.52), matDarkPlastic);
+    buckIc.position.set(-0.05, 0.45, -0.55);
+    buckGroup.add(buckIc);
+
+    // Blue Trimmer Potentiometer + Brass Screw
+    const pot = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.48, 0.26), matBlueTerm);
+    pot.position.set(0.85, 0.55, 0.55);
+    buckGroup.add(pot);
+    const potScrew = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.06, 12), matBrass);
+    potScrew.position.set(0.85, 0.81, 0.55);
+    buckGroup.add(potScrew);
+
+    // Screw Terminals: IN (Right) & OUT (Left)
+    const termIn = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.52, 1.15), matBlueTerm);
+    termIn.position.set(1.48, 0.56, 0);
+    termIn.castShadow = true;
+    buckGroup.add(termIn);
+
+    const termOut = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.52, 1.15), matBlueTerm);
+    termOut.position.set(-1.48, 0.56, 0);
+    termOut.castShadow = true;
+    buckGroup.add(termOut);
+
+    // Buck Power LED
+    const buckLedMat = new THREE.MeshStandardMaterial({ color: 0x713f12, emissive: 0xf59e0b, emissiveIntensity: 0 });
+    const buckLed = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 12), buckLedMat);
+    buckLed.position.set(-1.05, 0.36, 0.68);
+    buckGroup.add(buckLed);
+
+    boardGroup.add(buckGroup);
+
+    labelTargets.push({
+      id: 'buck',
+      text: 'محول جهد 12V→5V',
+      pos: new THREE.Vector3(6.9, 1.5, -3.3),
+      getStatus: () => isBuckPowered() ? 'active' : 'normal'
+    });
+
+    registerComponent('buck', buckGroup, {
+      title: 'محول الجهد الخافض (Buck Converter)',
+      subtitle: 'DC-DC Step-Down 12V to 5V (LM2596)',
+      description: 'يقوم بخفض وتنظيم جهد بطارية السيارة (12.6V) إلى جهد مستقر (5.0V) لتغذية متحكم الـ ESP32 ووحدة المرحلات بأمان تام.',
+      pins: [
+        'IN(+): مدخل موجب البطارية 12V',
+        'IN(-): مدخل سالب البطارية (GND)',
+        'OUT(+): مخرج 5V منظم (إلى ESP32 Vin و Relay VCC)',
+        'OUT(-): أرضي مخرج 5V'
+      ],
+      getVoltage: () => isBuckPowered() ? '12.6V → 5.0V' : '0.0V',
+      getStatusText: () => isBuckPowered() ? 'يعمل بكفاءة (خرج مستقر)' : 'مطفأ'
+    });
+
+    // =========================================================================
+    // 10. COMPONENT 5: 30A AUTOMOTIVE BLADE FUSE & HOLDER (BOTTOM CENTER)
+    // =========================================================================
+    const fuseGroup = new THREE.Group();
+    fuseGroup.position.set(0.3, 0, 4.35);
+
+    // Black Holder Base
+    const holderBase = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.42, 1.15), matDarkPlastic);
+    holderBase.position.y = 0.21;
+    holderBase.castShadow = true;
+    fuseGroup.add(holderBase);
+
+    // Mounting Ear
+    const ear = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.16, 0.45), matDarkPlastic);
+    ear.position.set(0, 0.08, 0.72);
+    fuseGroup.add(ear);
+
+    // Translucent 30A Blade Fuse Body
+    const fuseBodyMat = new THREE.MeshPhysicalMaterial({
+      color: 0xf43f5e,
+      emissive: 0xef4444,
+      emissiveIntensity: 0.08,
+      transparent: true,
+      opacity: 0.78,
+      roughness: 0.15,
+      metalness: 0.05
+    });
+    const fuseTopMat = new THREE.MeshStandardMaterial({
+      map: createFuseTopTexture(),
+      roughness: 0.25
+    });
+    const fuseBody = new THREE.Mesh(
+      new THREE.BoxGeometry(1.55, 0.55, 0.72),
+      [fuseBodyMat, fuseBodyMat, fuseTopMat, fuseBodyMat, fuseBodyMat, fuseBodyMat]
+    );
+    fuseBody.position.y = 0.62;
+    fuseBody.castShadow = true;
+    fuseGroup.add(fuseBody);
+
+    // Metallic Side Terminals
+    [-1.25, 1.25].forEach((fx) => {
+      const fTerm = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.42), matBrass);
+      fTerm.position.set(fx, 0.34, 0);
+      fuseGroup.add(fTerm);
+    });
+
+    // Blown Fuse Warning PointLight
+    const fuseAlertLight = new THREE.PointLight(0xef4444, 0, 4.5);
+    fuseAlertLight.position.set(0, 1.2, 0);
+    fuseGroup.add(fuseAlertLight);
+
+    boardGroup.add(fuseGroup);
+
+    labelTargets.push({
+      id: 'fuse_30a',
+      text: 'فيوز حماية 30A',
+      pos: new THREE.Vector3(0.3, 1.45, 4.35),
+      getStatus: () => simState.fuseBlown ? 'fault' : (isComBusPowered() ? 'active' : 'normal')
+    });
+
+    registerComponent('fuse_30a', fuseGroup, {
+      title: 'فيوز حماية رئيسي 30 أمبير',
+      subtitle: '30A Automotive Blade Fuse & Holder',
+      description: 'عنصر أمان أساسي يمر عبره الخط الموجب 12V المغذي لأطراف (COM) في وحدة المرحلات. في حال حدوث قصر كهربائي ينصهر الفيوز ويفصل التفعيل فوراً.',
+      pins: [
+        'الطرف الأيمن: مدخل 12V من البطارية',
+        'الطرف الأيسر: مخرج 12V محمي إلى COM وحدة المرحلات'
+      ],
+      getVoltage: () => !simState.batteryOn ? '0.0V' : (simState.fuseBlown ? '12.6V / 0.0V (مقطوع)' : '12.6V'),
+      getStatusText: () => simState.fuseBlown ? 'منصهر! (دائرة مفتوحة)' : 'سليم وموصل للتيار',
+      actionLabel: 'اختبار فصل / استبدال الفيوز',
+      onAction: () => toggleFuseFault()
+    });
+
+    // =========================================================================
+    // 11. COMPONENT 6: POWER INPUTS & LOAD OUTPUT TERMINALS (RIGHT EDGE)
+    // =========================================================================
+    const loadIndicators = {};
+
+    function createTerminalPost(id, title, subtitle, x, z, colorHex, isOutput = false) {
+      const g = new THREE.Group();
+      g.position.set(x, 0, z);
+
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.38, 0.25, 20), matDarkPlastic);
+      base.position.y = 0.125;
+      g.add(base);
+
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.5, 16), isOutput ? matSilver : matCopper);
+      post.position.y = 0.38;
+      post.castShadow = true;
+      g.add(post);
+
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.24, 0.06, 10, 20),
+        new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35 })
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.28;
+      g.add(ring);
+
+      let lampMat = null;
+      if (isOutput) {
+        lampMat = new THREE.MeshStandardMaterial({
+          color: 0x1e293b,
+          emissive: colorHex,
+          emissiveIntensity: 0.0,
+          roughness: 0.2
+        });
+        const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.22, 18, 18), lampMat);
+        lamp.position.set(0.68, 0.32, 0);
+        g.add(lamp);
+        loadIndicators[id] = lampMat;
+      }
+
+      boardGroup.add(g);
+
+      registerComponent(id, g, {
+        title,
+        subtitle,
+        description: isOutput
+          ? `نقطة توصيل الحمل الخارجي (${title}) القادمة من الطرف 87 في مرحل السيارة.`
+          : `نقطة التغذية الرئيسية للوحة من بطارية السيارة 12V.`,
+        pins: isOutput ? ['متصل بالطرف 87 من المرحل المخصص'] : ['متصل مباشرة ببطارية السيارة'],
+        getVoltage: () => {
+          if (id === 'term_gnd') return '0.0V (GND)';
+          if (id === 'term_vcc') return simState.batteryOn ? '12.6V' : '0.0V';
+          if (id === 'out_dash') return isRelay1CoilOn() ? '12.6V' : '0.0V';
+          if (id === 'out_coils') return isRelay2CoilOn() ? '12.6V' : '0.0V';
+          if (id === 'out_starter') return isRelay3CoilOn() ? '12.6V' : '0.0V';
+          return '0.0V';
+        },
+        getStatusText: () => {
+          if (id === 'term_gnd') return 'أرضي متصل';
+          if (id === 'term_vcc') return simState.batteryOn ? 'موصل بالبطارية' : 'مفصول';
+          const active = (id === 'out_dash' && isRelay1CoilOn()) ||
+                         (id === 'out_coils' && isRelay2CoilOn()) ||
+                         (id === 'out_starter' && isRelay3CoilOn());
+          return active ? 'الحمل يعمل الآن (12V)' : 'الحمل متوقف';
+        }
+      });
+    }
+
+    createTerminalPost('term_gnd', 'مدخل السالب الأرضي (-)', 'Chassis Ground (-)', 10.6, -4.3, 0x64748b, false);
+    createTerminalPost('term_vcc', 'مدخل الموجب الرئيسي (+12V)', 'Battery +12V Input', 10.6, -1.2, 0xef4444, false);
+
+    createTerminalPost('out_dash', 'مخرج الطبلون', 'Dashboard / ACC Output', 10.5, 0.85, 0x38bdf8, true);
+    createTerminalPost('out_coils', 'مخرج الكويلات والبخاخات', 'Ignition Coils & Injectors', 10.5, 2.35, 0xf59e0b, true);
+    createTerminalPost('out_starter', 'مخرج السلف', 'Starter Motor Solenoid', 10.5, 3.85, 0xef4444, true);
+
+    labelTargets.push(
+      { id: 'out_dash', text: 'مخرج: طبلون', pos: new THREE.Vector3(11.1, 1.0, 0.85), getStatus: () => isRelay1CoilOn() ? 'active' : 'normal' },
+      { id: 'out_coils', text: 'مخرج: كويلات/بخاخات', pos: new THREE.Vector3(11.1, 1.0, 2.35), getStatus: () => isRelay2CoilOn() ? 'active' : 'normal' },
+      { id: 'out_starter', text: 'مخرج: سلف', pos: new THREE.Vector3(11.1, 1.0, 3.85), getStatus: () => isRelay3CoilOn() ? 'active' : 'normal' }
+    );
+
+    // =========================================================================
+    // 12. ACCURATE 3D WIRING & ANIMATED CURRENT FLOW PULSES
+    // =========================================================================
+    const animatedWires = [];
+    const pulseSphereGeo = new THREE.SphereGeometry(0.115, 10, 10);
+
+    function addWire(pointsArr, colorHex, radius, checkActiveFn, pulseColorHex = null, pulseCount = 4, speed = 0.42) {
+      const vectors = pointsArr.map(([x, y, z]) => new THREE.Vector3(x, y, z));
+      const curve = new THREE.CatmullRomCurve3(vectors, false, 'catmullrom', 0.18);
+      const tubeGeo = new THREE.TubeGeometry(curve, 48, radius, 10, false);
+      const tubeMat = new THREE.MeshStandardMaterial({
+        color: colorHex,
+        roughness: 0.42,
+        metalness: 0.15,
+        emissive: pulseColorHex || colorHex,
+        emissiveIntensity: 0.0
+      });
+      const mesh = new THREE.Mesh(tubeGeo, tubeMat);
+      mesh.castShadow = true;
+      boardGroup.add(mesh);
+
+      // Create Current Flow Pulse Spheres
+      const pColor = pulseColorHex || colorHex;
+      const pMat = new THREE.MeshBasicMaterial({ color: pColor });
+      const pulses = [];
+      for (let i = 0; i < pulseCount; i++) {
+        const s = new THREE.Mesh(pulseSphereGeo, pMat);
+        s.scale.setScalar(radius > 0.09 ? 1.25 : 0.95);
+        s.visible = false;
+        boardGroup.add(s);
+        pulses.push({ mesh: s, offset: i / pulseCount });
+      }
+
+      animatedWires.push({ curve, tubeMat, checkActiveFn, pulses, speed });
+    }
+
+    // --- A. THICK RED WIRES (+12V MAIN BUS) ---
+    // +12V Input -> Buck IN(+)
+    addWire([
+      [10.6, 0.35, -1.2], [9.4, 0.35, -1.2], [9.0, 0.35, -3.0], [8.38, 0.5, -3.0]
+    ], 0xdc2626, 0.105, () => simState.batteryOn, 0xff5555, 3, 0.45);
+
+    // +12V Input -> Main 12V Bus -> Relay 3, 2, 1 Pin 30
+    addWire([
+      [10.6, 0.35, -1.2], [9.2, 0.35, -1.2], [8.5, 0.35, 2.55], [2.2, 0.35, 2.55], [-3.52, 0.35, 2.55], [-3.52, 0.35, -0.05]
+    ], 0xdc2626, 0.115, () => simState.batteryOn, 0xff5555, 6, 0.36);
+
+    addWire([
+      [-3.52, 0.35, 2.55], [-6.62, 0.35, 2.55], [-6.62, 0.35, -0.05]
+    ], 0xdc2626, 0.11, () => simState.batteryOn, 0xff5555, 3, 0.42);
+
+    addWire([
+      [-6.62, 0.35, 2.55], [-9.72, 0.35, 2.55], [-9.72, 0.35, -0.05]
+    ], 0xdc2626, 0.11, () => simState.batteryOn, 0xff5555, 3, 0.42);
+
+    // +12V Input -> 30A Fuse Input (Right side of fuse)
+    addWire([
+      [9.2, 0.35, -1.2], [8.2, 0.35, 3.3], [5.0, 0.35, 4.35], [1.65, 0.35, 4.35]
+    ], 0xdc2626, 0.11, () => simState.batteryOn, 0xff5555, 5, 0.42);
+
+    // 30A Fuse Output (Left side of fuse) -> 5V Relay Module COM Bus (Channels 1, 2, 3)
+    addWire([
+      [-1.05, 0.35, 4.35], [-1.35, 0.35, 3.2], [-0.55, 0.45, 0.65], [-0.15, 0.5, 0.3], [-0.15, 0.5, -1.3]
+    ], 0xef4444, 0.09, () => isComBusPowered(), 0xfca5a5, 4, 0.45);
+
+    // --- B. BLACK WIRES (GND -) ---
+    // GND(-) -> Buck IN(-)
+    addWire([
+      [10.6, 0.35, -4.3], [9.4, 0.35, -4.3], [8.9, 0.35, -3.65], [8.38, 0.5, -3.65]
+    ], 0x334155, 0.095, () => simState.batteryOn, 0x94a3b8, 3, 0.38);
+
+    // GND(-) -> Top Ground Rail -> Relays Pin 85
+    addWire([
+      [10.6, 0.35, -4.3], [9.4, 0.35, -5.3], [-2.28, 0.35, -5.3], [-2.28, 0.35, -0.05]
+    ], 0x334155, 0.095, () => simState.batteryOn, 0x94a3b8, 6, 0.34);
+
+    addWire([
+      [-2.28, 0.35, -5.3], [-5.38, 0.35, -5.3], [-5.38, 0.35, -0.05]
+    ], 0x334155, 0.09, () => simState.batteryOn, 0x94a3b8, 3, 0.38);
+
+    addWire([
+      [-5.38, 0.35, -5.3], [-8.48, 0.35, -5.3], [-8.48, 0.35, -0.05]
+    ], 0x334155, 0.09, () => simState.batteryOn, 0x94a3b8, 3, 0.38);
+
+    // Buck OUT(-) -> ESP32 GND & 5V Relay Module GND
+    addWire([
+      [5.4, 0.5, -3.65], [4.5, 0.45, -4.5], [2.6, 0.45, -4.65]
+    ], 0x334155, 0.065, () => isBuckPowered(), 0x94a3b8, 3, 0.42);
+
+    addWire([
+      [4.5, 0.45, -4.5], [4.5, 0.45, 1.15], [3.55, 0.45, 1.15]
+    ], 0x334155, 0.065, () => isBuckPowered(), 0x94a3b8, 3, 0.42);
+
+    // --- C. YELLOW / ORANGE WIRES (+5V REGULATED) ---
+    // Buck OUT(+) -> ESP32 Vin
+    addWire([
+      [5.4, 0.5, -2.95], [4.3, 0.5, -2.95], [3.1, 0.45, -4.65]
+    ], 0xf59e0b, 0.07, () => isBuckPowered(), 0xfef08a, 3, 0.48);
+
+    // Buck OUT(+) -> 5V Relay Module VCC
+    addWire([
+      [4.3, 0.5, -2.95], [4.25, 0.48, -1.35], [3.55, 0.45, -1.35]
+    ], 0xf59e0b, 0.07, () => isBuckPowered(), 0xfef08a, 3, 0.48);
+
+    // --- D. CYAN / BLUE WIRES (ESP32 GPIO SIGNALS D21, D22, D23 -> IN1, IN2, IN3) ---
+    // D21 -> IN1
+    addWire([
+      [1.8, 0.45, -2.75], [2.4, 0.5, -2.2], [3.95, 0.48, -1.95], [3.95, 0.48, -0.85], [3.55, 0.45, -0.85]
+    ], 0x06b6d4, 0.055, () => isEspPowered() && simState.d21, 0x67e8f9, 3, 0.58);
+
+    // D22 -> IN2
+    addWire([
+      [2.05, 0.45, -2.75], [2.7, 0.52, -2.15], [4.1, 0.48, -1.9], [4.1, 0.48, -0.35], [3.55, 0.45, -0.35]
+    ], 0x0ea5e9, 0.055, () => isEspPowered() && simState.d22, 0x7dd3fc, 3, 0.58);
+
+    // D23 -> IN3
+    addWire([
+      [2.3, 0.45, -2.75], [3.0, 0.52, -2.1], [4.25, 0.48, -1.85], [4.25, 0.48, 0.15], [3.55, 0.45, 0.15]
+    ], 0x3b82f6, 0.055, () => isEspPowered() && simState.d23, 0x93c5fd, 3, 0.58);
+
+    // --- E. PURPLE WIRES (5V RELAY MODULE NO -> AUTOMOTIVE RELAY PIN 86) ---
+    // NO1 -> Relay 1 (طبلون) Pin 86
+    addWire([
+      [-0.15, 0.52, -1.45], [-1.2, 0.42, -1.45], [-1.4, 0.35, 1.35], [-9.1, 0.35, 1.35], [-9.1, 0.35, -0.05]
+    ], 0x9333ea, 0.068, () => isRelay1CoilOn(), 0xd8b4fe, 5, 0.5);
+
+    // NO2 -> Relay 2 (كويلات) Pin 86
+    addWire([
+      [-0.15, 0.52, -0.65], [-1.1, 0.42, -0.65], [-1.25, 0.35, 1.05], [-6.0, 0.35, 1.05], [-6.0, 0.35, -0.05]
+    ], 0xa855f7, 0.068, () => isRelay2CoilOn(), 0xe9d5ff, 4, 0.5);
+
+    // NO3 -> Relay 3 (سلف) Pin 86
+    addWire([
+      [-0.15, 0.52, 0.15], [-1.0, 0.42, 0.15], [-1.1, 0.35, 0.75], [-2.9, 0.35, 0.75], [-2.9, 0.35, -0.05]
+    ], 0xc084fc, 0.068, () => isRelay3CoilOn(), 0xf3e8ff, 3, 0.5);
+
+    // --- F. THICK LOAD OUTPUT WIRES (PIN 87 -> OUTPUT TERMINALS) ---
+    // Relay 1 Pin 87 -> طبلون Output
+    addWire([
+      [-10.45, 0.35, -1.15], [-10.9, 0.35, -1.15], [-10.9, 0.35, 5.2], [9.3, 0.35, 5.2], [9.6, 0.35, 0.85], [10.5, 0.35, 0.85]
+    ], 0x0284c7, 0.095, () => isRelay1CoilOn(), 0x7dd3fc, 7, 0.38);
+
+    // Relay 2 Pin 87 -> كويلات / بخاخات Output
+    addWire([
+      [-7.35, 0.35, -1.15], [-7.65, 0.35, -1.15], [-7.65, 0.35, 4.75], [8.9, 0.35, 4.75], [9.3, 0.35, 2.35], [10.5, 0.35, 2.35]
+    ], 0xd97706, 0.095, () => isRelay2CoilOn(), 0xfde047, 7, 0.38);
+
+    // Relay 3 Pin 87 -> سلف Output
+    addWire([
+      [-4.25, 0.35, -1.15], [-4.55, 0.35, -1.15], [-4.55, 0.35, 3.65], [8.6, 0.35, 3.65], [9.3, 0.35, 3.85], [10.5, 0.35, 3.85]
+    ], 0x10b981, 0.105, () => isRelay3CoilOn(), 0x6ee7b7, 6, 0.42);
+
+    // =========================================================================
+    // 13. FLOATING 3D LABELS OVERLAY
+    // =========================================================================
+    const labelsLayer = document.getElementById('labels-layer');
+    const labelElements = labelTargets.map((item) => {
+      const el = document.createElement('div');
+      el.className = 'label-3d';
+      el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span><span>${item.text}</span>`;
+      labelsLayer.appendChild(el);
+      return { ...item, el };
+    });
+
+    function update3DLabels() {
+      if (!simState.showLabels) {
+        labelsLayer.style.display = 'none';
+        return;
+      }
+      labelsLayer.style.display = 'block';
+
+      const widthHalf = window.innerWidth / 2;
+      const heightHalf = window.innerHeight / 2;
+      const tempV = new THREE.Vector3();
+
+      labelElements.forEach((lbl) => {
+        tempV.copy(lbl.pos);
+        tempV.project(camera);
+
+        if (tempV.z > 1) {
+          lbl.el.style.opacity = '0';
+          return;
+        }
+
+        const x = (tempV.x * widthHalf) + widthHalf;
+        const y = -(tempV.y * heightHalf) + heightHalf;
+        lbl.el.style.left = `${x}px`;
+        lbl.el.style.top = `${y}px`;
+        lbl.el.style.opacity = '1';
+
+        const status = lbl.getStatus();
+        lbl.el.classList.toggle('active-label', status === 'active');
+        lbl.el.classList.toggle('fault-label', status === 'fault');
+      });
+    }
+
+    // =========================================================================
+    // 14. RAYCASTING (HOVER & CLICK COMPONENT INSPECTOR)
+    // =========================================================================
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let hoveredCompId = null;
+    let pointerDownPos = { x: 0, y: 0 };
+
+    function setGroupHighlight(compId, active) {
+      const comp = componentRegistry[compId];
+      if (!comp) return;
+      comp.group.traverse((child) => {
+        if (child.isMesh && child.material && !Array.isArray(child.material) && child.material.emissive) {
+          if (child.userData._origEmissive === undefined) {
+            child.userData._origEmissive = child.material.emissive.getHex();
+          }
+          if (active) {
+            child.material.emissive.setHex(0x0ea5e9);
+            child.material.emissiveIntensity = Math.max(child.material.emissiveIntensity, 0.22);
+          } else {
+            child.material.emissive.setHex(child.userData._origEmissive);
+            if (child.material.emissiveIntensity === 0.22) child.material.emissiveIntensity = 0;
+          }
+        }
+      });
+    }
+
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(interactiveMeshes, false);
+      const hitId = hits.length > 0 ? hits[0].object.userData.compId : null;
+
+      if (hitId !== hoveredCompId) {
+        if (hoveredCompId) setGroupHighlight(hoveredCompId, false);
+        hoveredCompId = hitId;
+        if (hoveredCompId) {
+          setGroupHighlight(hoveredCompId, true);
+          renderer.domElement.style.cursor = 'pointer';
+        } else {
+          renderer.domElement.style.cursor = 'grab';
+        }
+      }
+    });
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+    });
+
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (dist > 6) return; // Ignore orbit drag
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(interactiveMeshes, false);
+      if (hits.length > 0) {
+        const compId = hits[0].object.userData.compId;
+        openInspector(compId);
+      }
+    });
+
+    // Inspector UI Logic
+    const inspectorPanel = document.getElementById('inspector-panel');
+    const inspActionBtn = document.getElementById('insp-action-btn');
+
+    function openInspector(compId) {
+      const comp = componentRegistry[compId];
+      if (!comp) return;
+      simState.selectedCompId = compId;
+      inspectorPanel.classList.remove('hidden');
+      refreshInspector();
+    }
+
+    function refreshInspector() {
+      if (!simState.selectedCompId) return;
+      const comp = componentRegistry[simState.selectedCompId];
+      if (!comp) return;
+
+      document.getElementById('insp-title').textContent = comp.title;
+      document.getElementById('insp-subtitle').textContent = comp.subtitle;
+      document.getElementById('insp-desc').textContent = comp.description;
+      document.getElementById('insp-voltage').textContent = comp.getVoltage();
+      document.getElementById('insp-status').textContent = comp.getStatusText();
+
+      const pinsList = document.getElementById('insp-pins');
+      pinsList.innerHTML = comp.pins.map((p) => `<li class="flex items-start gap-1.5"><span class="text-sky-400">•</span><span>${p}</span></li>`).join('');
+
+      if (comp.actionLabel && comp.onAction) {
+        inspActionBtn.classList.remove('hidden');
+        inspActionBtn.textContent = comp.actionLabel;
+        inspActionBtn.onclick = comp.onAction;
+      } else {
+        inspActionBtn.classList.add('hidden');
+      }
+    }
+
+    document.getElementById('btn-close-inspector').addEventListener('click', () => {
+      simState.selectedCompId = null;
+      inspectorPanel.classList.add('hidden');
+    });
+
+    // =========================================================================
+    // 15. UI CONTROLS, SMART START SEQUENCE & TOAST SYSTEM
+    // =========================================================================
+    let toastTimer = null;
+    function showToast(msg, type = 'info') {
+      const box = document.getElementById('toast-box');
+      const content = document.getElementById('toast-content');
+      content.textContent = msg;
+      content.className = 'hud-panel px-4 py-2 rounded-full text-xs font-bold shadow-xl whitespace-nowrap ' +
+        (type === 'error' ? 'text-rose-200 border-rose-500/60' :
+         type === 'success' ? 'text-emerald-200 border-emerald-500/60' :
+         'text-sky-200 border-sky-400/50');
+
+      box.classList.remove('opacity-0', 'translate-y-2');
+      box.classList.add('opacity-100', 'translate-y-0');
+
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        box.classList.add('opacity-0', 'translate-y-2');
+        box.classList.remove('opacity-100', 'translate-y-0');
+      }, 2800);
+    }
+
+    function updateAllUI() {
+      // Telemetry
+      document.getElementById('val-batt').textContent = simState.batteryOn ? '12.6V' : '0.0V';
+      document.getElementById('val-batt').className = 'font-mono-tech font-bold ' + (simState.batteryOn ? 'text-emerald-400' : 'text-slate-500');
+
+      document.getElementById('val-buck').textContent = isBuckPowered() ? '5.0V' : '0.0V';
+      document.getElementById('val-buck').className = 'font-mono-tech font-bold ' + (isBuckPowered() ? 'text-amber-400' : 'text-slate-500');
+
+      document.getElementById('val-logic').textContent = isEspPowered() ? '3.3V' : '0.0V';
+      document.getElementById('val-logic').className = 'font-mono-tech font-bold ' + (isEspPowered() ? 'text-sky-400' : 'text-slate-500');
+
+      // Fuse badge
+      const badgeFuse = document.getElementById('badge-fuse');
+      if (simState.fuseBlown) {
+        badgeFuse.className = 'bg-rose-950/80 border border-rose-500/60 rounded-xl px-2.5 py-1.5 flex items-center gap-1.5 text-rose-300 font-bold';
+        badgeFuse.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-500 pulse-dot"></span><span>فيوز 30A منصهر!</span>';
+      } else {
+        badgeFuse.className = 'bg-emerald-950/70 border border-emerald-500/40 rounded-xl px-2.5 py-1.5 flex items-center gap-1.5 text-emerald-300 font-bold';
+        badgeFuse.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400"></span><span>فيوز 30A سليم</span>';
+      }
+
+      // Load Pills
+      const setPill = (id, active, colorClasses, dotColor) => {
+        const el = document.getElementById(id);
+        if (active) {
+          el.className = `px-2.5 py-1 rounded-lg text-[11px] font-bold border ${colorClasses} flex items-center gap-1.5 transition-all`;
+          el.firstElementChild.className = `w-2 h-2 rounded-full ${dotColor} pulse-dot`;
+        } else {
+          el.className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold border border-slate-700 bg-slate-900/70 text-slate-400 flex items-center gap-1.5 transition-all';
+          el.firstElementChild.className = 'w-2 h-2 rounded-full bg-slate-600';
+        }
+      };
+
+      setPill('pill-dash', isRelay1CoilOn(), 'border-sky-400/60 bg-sky-950/70 text-sky-200', 'bg-sky-400');
+      setPill('pill-coils', isRelay2CoilOn(), 'border-amber-400/60 bg-amber-950/70 text-amber-200', 'bg-amber-400');
+      setPill('pill-starter', isRelay3CoilOn(), 'border-rose-400/60 bg-rose-950/70 text-rose-200', 'bg-rose-400');
+
+      // Switches
+      document.getElementById('ctrl-battery').classList.toggle('switch-on', simState.batteryOn);
+      document.getElementById('ctrl-d21').classList.toggle('switch-on', simState.d21);
+      document.getElementById('ctrl-d22').classList.toggle('switch-on', simState.d22);
+      document.getElementById('ctrl-fuse').classList.toggle('switch-on', simState.fuseBlown);
+
+      // Engine State Badge
+      const engBadge = document.getElementById('engine-state-badge');
+      if (isRelay3CoilOn()) {
+        engBadge.textContent = 'جاري تدوير السلف...';
+        engBadge.className = 'text-[10px] px-2 py-0.5 rounded-full bg-rose-500/30 text-rose-200 font-bold';
+      } else if (isRelay1CoilOn() && isRelay2CoilOn()) {
+        engBadge.textContent = 'المحرك يعمل';
+        engBadge.className = 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/30 text-emerald-200 font-bold';
+      } else if (isRelay1CoilOn()) {
+        engBadge.textContent = 'وضع ACC / طبلون';
+        engBadge.className = 'text-[10px] px-2 py-0.5 rounded-full bg-sky-500/30 text-sky-200 font-bold';
+      } else {
+        engBadge.textContent = 'متوقف';
+        engBadge.className = 'text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-bold';
+      }
+
+      // 3D Hardware LED States
+      espPowerLedMat.emissiveIntensity = isEspPowered() ? 2.2 : 0;
+      espBlueLedMat.emissiveIntensity = (isEspPowered() && (simState.d21 || simState.d22 || simState.d23)) ? 2.5 : 0;
+      buckLedMat.emissiveIntensity = isBuckPowered() ? 2.0 : 0;
+      modPowerLedMat.emissiveIntensity = isEspPowered() ? 2.0 : 0;
+
+      // 5V Relay Module Channel LEDs (controlled directly by ESP32 5V logic)
+      mod5vLeds[0].emissiveIntensity = (isEspPowered() && simState.d21) ? 2.6 : 0;
+      mod5vLeds[1].emissiveIntensity = (isEspPowered() && simState.d22) ? 2.6 : 0;
+      mod5vLeds[2].emissiveIntensity = (isEspPowered() && simState.d23) ? 2.6 : 0;
+      mod5vLeds[3].emissiveIntensity = 0;
+
+      // Automotive Relay LEDs (require 12V COM bus through 30A fuse)
+      autoRelays.relay_dash.ledMat.emissiveIntensity = isRelay1CoilOn() ? 2.6 : 0;
+      autoRelays.relay_coils.ledMat.emissiveIntensity = isRelay2CoilOn() ? 2.6 : 0;
+      autoRelays.relay_starter.ledMat.emissiveIntensity = isRelay3CoilOn() ? 2.6 : 0;
+
+      // Output Indicator Lamps
+      loadIndicators.out_dash.emissiveIntensity = isRelay1CoilOn() ? 2.8 : 0;
+      loadIndicators.out_coils.emissiveIntensity = isRelay2CoilOn() ? 2.8 : 0;
+      loadIndicators.out_starter.emissiveIntensity = isRelay3CoilOn() ? 2.8 : 0;
+
+      // Fuse Visual State
+      fuseBodyMat.color.setHex(simState.fuseBlown ? 0x450a0a : 0xf43f5e);
+      fuseBodyMat.emissiveIntensity = simState.fuseBlown ? 0.85 : 0.08;
+
+      refreshInspector();
+    }
+
+    function toggleD21() {
+      if (!simState.batteryOn) { showToast('قم بتوصيل البطارية 12V أولاً', 'error'); return; }
+      simState.d21 = !simState.d21;
+      if (simState.fuseBlown && simState.d21) showToast('تنبيه: إشارة D21 مفعلة ولكن فيوز 30A منصهر!', 'error');
+      updateAllUI();
+    }
+
+    function toggleD22() {
+      if (!simState.batteryOn) { showToast('قم بتوصيل البطارية 12V أولاً', 'error'); return; }
+      simState.d22 = !simState.d22;
+      if (simState.fuseBlown && simState.d22) showToast('تنبيه: إشارة D22 مفعلة ولكن فيوز 30A منصهر!', 'error');
+      updateAllUI();
+    }
+
+    function triggerStarterMomentary() {
+      if (!simState.batteryOn) { showToast('قم بتوصيل البطارية 12V أولاً', 'error'); return; }
+      clearTimeout(simState.starterTimeout);
+      simState.d23 = true;
+      const lbl = document.getElementById('starter-timer-label');
+      lbl.classList.remove('hidden');
+      lbl.textContent = 'نشط (2s)';
+      updateAllUI();
+
+      if (simState.fuseBlown) {
+        showToast('فشل تدوير السلف: فيوز 30A منصهر!', 'error');
+      } else {
+        showToast('جاري تدوير السلف (D23) لمدة ثانيتين...', 'info');
+      }
+
+      simState.starterTimeout = setTimeout(() => {
+        simState.d23 = false;
+        lbl.classList.add('hidden');
+        updateAllUI();
+      }, 2000);
+    }
+
+    function toggleFuseFault() {
+      simState.fuseBlown = !simState.fuseBlown;
+      if (simState.fuseBlown) {
+        showToast('⚠️ تم فصل فيوز 30A! انقطع خط 12V عن COM والمرحلات', 'error');
+      } else {
+        showToast('✅ تم استبدال فيوز 30A وعادت التغذية للعمل', 'success');
+      }
+      updateAllUI();
+    }
+
+    function clearSequence() {
+      simState.sequenceTimers.forEach(clearTimeout);
+      simState.sequenceTimers = [];
+      simState.sequenceRunning = false;
+      document.getElementById('seq-progress-wrap').classList.add('hidden');
+      document.getElementById('seq-progress-bar').style.width = '0%';
+    }
+
+    function runSmartStartSequence() {
+      if (!simState.batteryOn) {
+        simState.batteryOn = true;
+        showToast('تم توصيل البطارية 12V تلقائياً لبدء التسلسل', 'info');
+      }
+      if (simState.fuseBlown) {
+        showToast('⚠️ لا يمكن التشغيل: فيوز 30A منصهر! قم باستبداله أولاً', 'error');
+        return;
+      }
+
+      clearSequence();
+      simState.sequenceRunning = true;
+      const pWrap = document.getElementById('seq-progress-wrap');
+      const pBar = document.getElementById('seq-progress-bar');
+      pWrap.classList.remove('hidden');
+      pBar.style.width = '10%';
+
+      // Step 1: Dashboard ON
+      simState.d21 = true;
+      simState.d22 = false;
+      simState.d23 = false;
+      updateAllUI();
+      showToast('1/3: تفعيل الطبلون (D21)...', 'info');
+
+      // Step 2: Coils ON
+      simState.sequenceTimers.push(setTimeout(() => {
+        simState.d22 = true;
+        pBar.style.width = '45%';
+        updateAllUI();
+        showToast('2/3: تفعيل الكويلات والبخاخات (D22)...', 'info');
+      }, 750));
+
+      // Step 3: Crank Starter for 2 seconds
+      simState.sequenceTimers.push(setTimeout(() => {
+        simState.d23 = true;
+        pBar.style.width = '80%';
+        updateAllUI();
+        showToast('3/3: تدوير السلف (D23) لمدة ثانيتين...', 'info');
+      }, 1500));
+
+      // Step 4: Release Starter, Engine Running
+      simState.sequenceTimers.push(setTimeout(() => {
+        simState.d23 = false;
+        pBar.style.width = '100%';
+        simState.sequenceRunning = false;
+        updateAllUI();
+        showToast('✅ تم تشغيل المحرك بنجاح! (الطبلون والكويلات نشطة)', 'success');
+        setTimeout(() => pWrap.classList.add('hidden'), 1200);
+      }, 3500));
+    }
+
+    // Event Listeners
+    document.getElementById('ctrl-battery').addEventListener('click', () => {
+      simState.batteryOn = !simState.batteryOn;
+      if (!simState.batteryOn) {
+        clearSequence();
+        simState.d21 = simState.d22 = simState.d23 = false;
+        showToast('تم فصل البطارية 12V عن اللوحة', 'info');
+      } else {
+        showToast('تم توصيل البطارية 12V بنجاح', 'success');
+      }
+      updateAllUI();
+    });
+
+    document.getElementById('ctrl-d21').addEventListener('click', toggleD21);
+    document.getElementById('ctrl-d22').addEventListener('click', toggleD22);
+    document.getElementById('ctrl-d23').addEventListener('click', triggerStarterMomentary);
+    document.getElementById('ctrl-fuse').addEventListener('click', toggleFuseFault);
+    document.getElementById('btn-smart-start').addEventListener('click', runSmartStartSequence);
+
+    document.getElementById('btn-engine-stop').addEventListener('click', () => {
+      clearSequence();
+      clearTimeout(simState.starterTimeout);
+      simState.d21 = simState.d22 = simState.d23 = false;
+      document.getElementById('starter-timer-label').classList.add('hidden');
+      updateAllUI();
+      showToast('تم إيقاف المحرك وفصل جميع المرحلات', 'info');
+    });
+
+    document.getElementById('toggle-flow').addEventListener('click', (e) => {
+      simState.showCurrentFlow = !simState.showCurrentFlow;
+      e.currentTarget.textContent = simState.showCurrentFlow ? '⚡ تتبع التيار: مفعل' : '⚡ تتبع التيار: متوقف';
+      e.currentTarget.classList.toggle('bg-sky-500/20', simState.showCurrentFlow);
+      e.currentTarget.classList.toggle('bg-slate-800/80', !simState.showCurrentFlow);
+    });
+
+    document.getElementById('toggle-labels').addEventListener('click', (e) => {
+      simState.showLabels = !simState.showLabels;
+      e.currentTarget.textContent = simState.showLabels ? '🏷️ التسميات: مفعل' : '🏷️ التسميات: مخفي';
+      e.currentTarget.classList.toggle('bg-sky-500/20', simState.showLabels);
+      e.currentTarget.classList.toggle('bg-slate-800/80', !simState.showLabels);
+    });
+
+    // Camera Presets
+    const cameraPresets = {
+      iso:   { pos: [0.5, 16.5, 17.5], target: [0, 0.4, 0.2] },
+      top:   { pos: [0, 23.5, 0.01],   target: [0, 0, 0] },
+      esp:   { pos: [2.2, 7.2, 4.8],   target: [1.6, 0.4, -2.0] },
+      reset: { pos: [0.5, 16.5, 17.5], target: [0, 0.4, 0.2] }
+    };
+
+    document.querySelectorAll('.cam-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const preset = cameraPresets[btn.dataset.cam];
+        if (!preset) return;
+        camAnim.pos.set(...preset.pos);
+        camAnim.target.set(...preset.target);
+        camAnim.active = true;
+      });
+    });
+
+    controls.addEventListener('start', () => {
+      camAnim.active = false;
+    });
+
+    // Mobile Drawer Toggle
+    const controlPanel = document.getElementById('control-panel');
+    document.getElementById('btn-toggle-panel').addEventListener('click', () => {
+      controlPanel.classList.toggle('translate-x-[115%]');
+    });
+    document.getElementById('btn-close-panel').addEventListener('click', () => {
+      controlPanel.classList.add('translate-x-[115%]');
+    });
+
+    // =========================================================================
+    // 16. ANIMATION LOOP & RESIZE HANDLING
+    // =========================================================================
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const elapsed = clock.getElapsedTime();
+
+      // Smooth Camera Preset Transition
+      if (camAnim.active) {
+        camera.position.lerp(camAnim.pos, 0.08);
+        controls.target.lerp(camAnim.target, 0.08);
+        if (camera.position.distanceTo(camAnim.pos) < 0.08) {
+          camAnim.active = false;
+        }
+      }
+
+      // Blown Fuse Warning Glow Pulse
+      if (simState.fuseBlown) {
+        fuseAlertLight.intensity = 1.6 + Math.sin(elapsed * 8) * 1.1;
+      } else {
+        fuseAlertLight.intensity = 0;
+      }
+
+      // Update Current Flow Pulses along Energized Wires
+      for (let i = 0; i < animatedWires.length; i++) {
+        const w = animatedWires[i];
+        const active = w.checkActiveFn();
+
+        w.tubeMat.emissiveIntensity = active ? 0.35 : 0.0;
+
+        for (let j = 0; j < w.pulses.length; j++) {
+          const p = w.pulses[j];
+          if (active && simState.showCurrentFlow) {
+            p.mesh.visible = true;
+            const t = (elapsed * w.speed + p.offset) % 1.0;
+            w.curve.getPointAt(t, p.mesh.position);
+          } else {
+            p.mesh.visible = false;
+          }
+        }
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+      update3DLabels();
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Initialize UI & Start Loop on Window Load
+    window.onload = function () {
+      updateAllUI();
+      animate();
+    };
+  </script>
+</body>
+</html>
