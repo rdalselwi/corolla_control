@@ -1,12 +1,11 @@
 <div align="center">
 
-#  Ultimate Smart Car Telemetry & Control System
-# نظام التحكم الذكي للسيارات والقيادة المدمجة عن بعد
+# Ultimate Smart Car Telemetry & Control System
 
 <p align="center">
-  <b> A Professional IoT Mobile & Desktop Control System Built for ESP32, Node-RED & Flutter </b>
+  <b>A Professional IoT Mobile & Desktop Control System Built for ESP32, Node-RED & Flutter</b>
   <br>
-  <b>نظام إنترنت أشياء متطور للتحكم عن بعد بالسيارة عبر ESP32، MQTT، والذكاء الاصطناعي</b>
+  <b>An Advanced IoT System for Remote Vehicle Control via ESP32, MQTT, and Artificial Intelligence</b>
 </p>
 
 <!-- Shields Badges -->
@@ -37,7 +36,7 @@
 
 </div>
 
-##  واجهات النظام (System Dashboards & UI)
+## System Dashboards & UI
 
 <p align="center">
   <img src="CAR.jpg" alt="Telemetry & Speedometer" width="30%" height="500">
@@ -62,57 +61,57 @@
   &nbsp;&nbsp;
   <img src="NODE.jpg" alt="Node-RED Flows" width="48%" height="400">
   &nbsp;&nbsp;
-  <img src="dashboard.jpg" alt="Node-RED Flows" width="48%" height="400">
+  <img src="dashboard.jpg" alt="Node-RED Dashboard" width="48%" height="400">
 </p>
 
 ---
 
-##  نبذة عن المشروع (About The Project)
+## About The Project
 
-**Ultimate Smart Car Telemetry & Control System** هو نظام إنترنت أشياء متكامل مصمم للربط المباشر بين التطبيق والسيارة (Toyota Corolla) عبر متحكم **ESP32**. يتيح النظام مراقبة وتعديل حالة السيارة بالكامل لحظياً (Real-time telemetry)، بدءاً من تشغيل المحرك عن بعد، التحكم بالإضاءة والأبواب، مراقبة السرعة والحرارة (RPM & Temp)، مع تسجيل وتحليل البيانات عبر منصة **ThingSpeak**، وإجراء الفحوصات عبر **Postman**، وتلقي التنبيهات والأوامر عبر بوتات **Telegram** و **WhatsApp**، وصولاً إلى مساعد ذكي مدمج (مساعد رعد الصلوي الذكي) للتفاعل الصوتي والنصي مع منظومة السيارة عبر وسيط **Mosquitto MQTT** و **Wi-Fi**.
-
----
-
-## ✨ المميزات والخصائص الرئيسية (Key Features)
-
-1. **بوابة الأمان والتحقق المتقدم:** حماية النظام عبر رمز السر (PIN Code) أو بصمة الإصبع مع واجهة دخول فاخرة تحاكي أحدث أنظمة السيارات الرياضية.
-2. **لوحة العدادات الحية (Live Telemetry):** عرض سرعة السيارة، عدد لفات المحرك (RPM)، درجة الحرارة، ومستوى الوقود بتصميم دائري عصري (Dark Glassmorphism).
-3. **التحكم الكامل عن بعد:** إمكانية تشغيل وإطفاء المحرك، قفل وفتح الأبواب وباب الشنطة، والتحكم بالأضواء الأمامية والإضاءة المحيطية (حمراء وزرقاء).
-4. **المساعد الذكي للسيارة (AI Assistant):** مساعد مدمج للإجابة على حالة السيارة، فحص الأعطال، وتدقيق الأمان بصوت ونصوص تفاعلية.
-5. **الربط السحابي والتحليل اللحظي (ThingSpeak):** إرسال قراءات الحساسات وحالة المركبة إلى منصة ThingSpeak لعرض المخططات البيانية وسجل البيانات التاريخي.
-6. **التكامل مع تطبيقات المراسلة (Telegram & WhatsApp):** إرسال تنبيهات الطوارئ والحماية الفورية وتلقي أوامر التحكم عبر البوتات.
-7. **إدارة الرسائل واختبار الواجهات:** استخدام وسيط Mosquitto لتبادل حزم MQTT بسرعات عالية، مع توثيق واختبار الـ APIs بالكامل عبر Postman.
+**Ultimate Smart Car Telemetry & Control System** is an end-to-end IoT ecosystem engineered to bridge a cross-platform application directly with a vehicle (Toyota Corolla) via an **ESP32** microcontroller. The system provides real-time telemetry monitoring and full remote actuation—including remote engine ignition, door and trunk locking mechanisms, exterior/ambient lighting control, and live tracking of vehicle speed, engine RPM, and temperature. It integrates **ThingSpeak** for cloud data logging and analytics, **Postman** for API validation, **Telegram** and **WhatsApp** bots for instant alerts and command execution, and an embedded AI Assistant (**Raad Al-Selwi Smart Assistant**) for interactive voice and text diagnostics over **Mosquitto MQTT** and **Wi-Fi**.
 
 ---
 
-## 🛠️ المكونات التقنية وتقنيات الربط (Tech Stack & Architecture)
+## ✨ Key Features
 
-* **المتحكم الدقيق (Microcontroller):** ESP32 NodeMCU / ESP32-WROOM مع وحدة Wi-Fi مدمجة.
-* **بروتوكول ووسيط الاتصال:** بروتوكول MQTT عبر وسيط Mosquitto و HiveMQ، بالإضافة إلى WebSockets.
-* **المنصة السحابية (Cloud Analytics):** منصة [ThingSpeak](https://thingspeak.mathworks.com/channels/YOUR_CHANNEL_ID) لتحليل وعرض قراءات التيليمتري بيانيًا ومراقبة المؤشرات الحية.
-* **بيئة فحص وتجربة الـ APIs:** برنامج Postman لاختبار نقاط الاتصال وتدفق البيانات.
-* **البرمجيات الوسيطة (Middleware):** Node-RED Dashboard 2.0 لإدارة التدفقات وقراءات المستشعرات ([عرض ملف flows.json](https://github.com/rdalselwi/corolla_control/blob/main/nodered/flows.json)).
-* **تطبيق الواجهة (UI/UX):** تطوير عبر Flutter بتصميم Dark Glassmorphism مستوحى من أحدث منصات السيارات.
-* **أنظمة التنبيه والمراسلة:** بوتات تفاعلية عبر Telegram و WhatsApp لإرسال التنبيهات المباشرة وحالة المحرك.
-
----
-
-## 📂 هيكلية ملفات المشروع (Project Directory Structure)
-
-يحتوي المستودع على المجلدات والملفات الأساسية التالية الخاصة بمشروع Flutter والـ ESP32 والـ Node-RED:
-
-* `lib/` : يحتوي على الشيفرات البرمجية لتطبيق الـ Flutter وتصاميم الواجهات.
-* `assets/` : الموارد والأصول المستخدمة في التطبيق.
-* `android/`, `ios/`, `windows/`, `linux/`, `macos/`, `web/` : مجلدات الدعم الخاصة بالمنصات المختلفة.
-* `pubspec.yaml` : ملف إعدادات الحزم والاعتماديات الخاصة بالمشروع.
-* `esp32/` : ملفات الأكواد والبرمجيات الخاصة بمتحكم ESP32 (.ino).
-* `nodered/` : يحتوي على ملف تدفقات Node-RED وإعدادات لوحة التحكم (`flows.json`).
+1. **Advanced Security & Authentication Gateway:** Protects vehicle access using a PIN code or biometric fingerprint authentication, wrapped in a sleek, sports-car-inspired login interface.
+2. **Live Telemetry Cluster:** Real-time visualization of vehicle speed, engine RPM, coolant temperature, and fuel level rendered in a modern Dark Glassmorphism circular gauge layout.
+3. **Full Remote Vehicle Control:** Remote engine start/stop, central door and trunk lock/unlock, and granular control over headlights and dual-tone ambient lighting (red and blue).
+4. **Embedded AI Vehicle Assistant:** Built-in conversational assistant capable of reporting live vehicle status, running fault diagnostics, and auditing security states via interactive voice and text.
+5. **Cloud Connectivity & Real-Time Analytics (ThingSpeak):** Streams sensor telemetry and vehicle states to ThingSpeak for live graphical plotting and historical data logging.
+6. **Messaging Platform Integration (Telegram & WhatsApp):** Dispatches real-time emergency and security alerts while accepting remote control commands through automated bots.
+7. **High-Throughput Messaging & API Testing:** Utilizes a Mosquitto MQTT broker for low-latency packet exchange, paired with full endpoint documentation and testing via Postman.
 
 ---
 
-## 👨‍💻 المطور وحسابات التواصل (Developer & Contact)
+## 🛠️ Tech Stack & Architecture
 
-تم تطوير وتصميم هذه المنظومة بواسطة المهندس رعد فهد عبده قائد الصلوي (Raad Al-Selwi):
+* **Microcontroller:** ESP32 NodeMCU / ESP32-WROOM with integrated Wi-Fi module.
+* **Communication Protocol & Broker:** MQTT protocol powered by Mosquitto and HiveMQ brokers, alongside WebSockets for real-time bidirectional streaming.
+* **Cloud Analytics Platform:** [ThingSpeak](https://thingspeak.mathworks.com/channels/YOUR_CHANNEL_ID) for graphical telemetry visualization and historical sensor monitoring.
+* **API Testing & Validation:** Postman for testing endpoints, payloads, and data workflows.
+* **Middleware & Orchestration:** Node-RED Dashboard 2.0 for managing message flows and sensor pipelines ([View flows.json](https://github.com/rdalselwi/corolla_control/blob/main/nodered/flows.json)).
+* **Frontend Application (UI/UX):** Built with Flutter featuring a Dark Glassmorphism design language inspired by modern automotive cockpits.
+* **Alerting & Bot Integrations:** Interactive Telegram and WhatsApp bots for instant notifications and remote engine status queries.
+
+---
+
+## 📂 Project Directory Structure
+
+The repository contains the core directories and configuration files for the Flutter application, ESP32 firmware, and Node-RED flows:
+
+* `lib/` : Core Dart source code, state management, and UI components for the Flutter application.
+* `assets/` : Static resources, icons, fonts, and media assets used by the app.
+* `android/`, `ios/`, `windows/`, `linux/`, `macos/`, `web/` : Platform-specific build configurations and native runners.
+* `pubspec.yaml` : Flutter package dependencies and asset declarations.
+* `esp32/` : Embedded C++/Arduino firmware sketches (`.ino`) for the ESP32 microcontroller.
+* `nodered/` : Node-RED flow definitions and dashboard configurations (`flows.json`).
+
+---
+
+## 👨‍💻 Developer & Contact
+
+Architected and developed by **Eng. Raad Fahd Abdo Qaed Al-Selwi (Raad Al-Selwi)**:
 
 * 🐙 GitHub: [@rdalselwi](https://github.com/rdalselwi)
 * 💼 LinkedIn: [Raad Al-Selwi](https://www.linkedin.com/in/raad-al-selwi-23202a421)
@@ -121,8 +120,6 @@
 
 ---
 
-## 📄 حقوق النشر والترخيص (License & Copyright)
+## 📄 License & Copyright
 
-جميع الحقوق محفوظة © 2026 المهندس رعد فهد عبده قائد الصلوي (Raad Al-Selwi).
-
-All rights reserved © 2026 Raad Al-Selwi.
+All rights reserved © 2026 Eng. Raad Fahd Abdo Qaed Al-Selwi (Raad Al-Selwi).
